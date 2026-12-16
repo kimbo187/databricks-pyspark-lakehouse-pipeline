@@ -1,8 +1,0 @@
-.venv/
-__pycache__/
-.ipynb_checkpoints/
-.DS_Store
-*.pyc
-data/lakehouse/
-*.log
-.env

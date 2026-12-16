@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store
+*.pyc
+data/lakehouse/
+*.log
+.env
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+build/
+spark-warehouse/
+metastore_db/
+derby.log
