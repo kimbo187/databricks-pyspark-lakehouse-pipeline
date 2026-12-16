@@ -1,0 +1,124 @@
+# Column names and types match the tables written by the pipeline (checked in tests).
+silver:
+  customers:
+    grain: customer
+    key: customer_id
+    columns:
+      customer_id: int
+      customer_name: string
+      email: string            # optional, lower case
+      city: string
+      country: string
+      signup_date: date
+  products:
+    grain: product
+    key: product_id
+    columns:
+      product_id: int
+      product_name: string
+      category: string
+      list_price: decimal(12,2)  # greater than 0
+  orders:
+    grain: order
+    key: order_id
+    columns:
+      order_id: int
+      customer_id: int         # exists in customers
+      order_date: date
+      status: string           # completed, cancelled, returned, shipped
+      channel: string          # web, mobile, store, partner
+  order_items:
+    grain: order line
+    key: order_item_id
+    columns:
+      order_item_id: int
+      order_id: int            # exists in orders
+      product_id: int          # exists in products
+      quantity: int            # greater than 0
+      unit_price: decimal(12,2)  # greater than 0
+      discount: decimal(5,4)   # share between 0 and 1
+
+gold:
+  sales_fact:
+    grain: order line, all statuses
+    key: order_item_id
+    columns:
+      order_item_id: int
+      order_id: int
+      order_date: date
+      status: string
+      channel: string
+      customer_id: int
+      customer_name: string
+      city: string
+      country: string
+      product_id: int
+      product_name: string
+      category: string
+      quantity: int
+      unit_price: decimal(12,2)
+      discount: decimal(5,4)
+      gross_amount: decimal(18,2)     # quantity * unit_price
+      discount_amount: decimal(18,2)  # gross_amount * discount
+      net_amount: decimal(18,2)       # gross_amount - discount_amount
+  daily_sales:
+    grain: day, completed orders
+    key: order_date
+    columns:
+      order_date: date
+      orders: bigint
+      revenue: decimal(18,2)
+      avg_order_value: decimal(18,2)  # revenue / orders
+  monthly_revenue:
+    grain: calendar month, completed orders
+    key: month
+    columns:
+      month: date                     # first day of the month
+      orders: bigint
+      revenue: decimal(18,2)
+      revenue_prev_month: decimal(18,2)
+      mom_growth_pct: double          # empty when the previous month had no revenue
+      cumulative_revenue: decimal(18,2)
+  product_performance:
+    grain: product, completed orders
+    key: product_id
+    columns:
+      product_id: int
+      product_name: string
+      category: string
+      units_sold: bigint
+      revenue: decimal(18,2)
+      avg_discount_rate: decimal(5,4)  # discount_amount / gross_amount
+      revenue_share_pct: double
+      revenue_rank: int
+  customer_lifetime_value:
+    grain: customer, completed orders
+    key: customer_id
+    columns:
+      customer_id: int
+      customer_name: string
+      city: string
+      country: string
+      completed_orders: bigint
+      customer_lifetime_value: decimal(18,2)
+      first_order_date: date
+      last_order_date: date
+      value_segment: string           # high_value, medium_value, standard
+  returns_analysis:
+    grain: category, completed and returned orders
+    key: category
+    columns:
+      category: string
+      delivered_orders: bigint
+      returned_orders: bigint
+      delivered_amount: decimal(18,2)
+      returned_amount: decimal(18,2)
+      return_rate_pct: double         # returned_orders / delivered_orders
+  channel_performance:
+    grain: channel, completed orders
+    key: channel
+    columns:
+      channel: string
+      orders: bigint
+      revenue: decimal(18,2)
+      avg_order_value: decimal(18,2)
