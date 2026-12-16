@@ -5,12 +5,12 @@ Revenue means the net amount (after discount) of completed orders.
 
 import logging
 
-from pyspark.sql import Column, DataFrame, SparkSession
+from pyspark.sql import Column, DataFrame
 from pyspark.sql import functions as F
 from pyspark.sql.window import Window
 
-from lakehouse.io import read_table, write_table
 from lakehouse.quality import DataQualityError, assert_not_empty
+from lakehouse.storage import Lakehouse
 
 logger = logging.getLogger(__name__)
 
@@ -210,12 +210,10 @@ def assert_revenue_agrees(tables: dict[str, DataFrame]) -> None:
             raise DataQualityError(f"gold.{name} revenue is {actual}, expected {expected}")
 
 
-def run_gold(
-    spark: SparkSession, silver_path: str, gold_path: str, file_format: str
-) -> dict[str, int]:
-    """Build all Gold tables and return the row count per table."""
+def run_gold(lake: Lakehouse) -> dict[str, int]:
+    """Rebuild all Gold tables from Silver and return the row count per table."""
     silver = {
-        table: read_table(spark, f"{silver_path}/{table}", file_format)
+        table: lake.read("silver", table)
         for table in ("orders", "order_items", "products", "customers")
     }
     sales_fact = build_sales_fact(**silver)
@@ -230,8 +228,7 @@ def run_gold(
     counts = {}
     for name, df in tables.items():
         assert_not_empty(df, f"gold.{name}")
-        write_table(df, f"{gold_path}/{name}", file_format)
-        counts[name] = df.count()
+        lake.replace(df, "gold", name)
+        counts[name] = lake.read("gold", name).count()
         logger.info("gold.%s: %d rows", name, counts[name])
-
     return counts

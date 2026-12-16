@@ -2,8 +2,8 @@
 # MAGIC %md
 # MAGIC # Lakehouse pipeline: Bronze, Silver, Gold
 # MAGIC
-# MAGIC This notebook runs the same tested code as the local pipeline, in `src/lakehouse`.
-# MAGIC Open it from a Databricks Git folder and choose **Run all**. The data is synthetic.
+# MAGIC The first run loads everything. Later runs only load new batches and merge them into Silver.
+# MAGIC The code is in `src/lakehouse` and is the same as in the local pipeline. The data is synthetic.
 
 # COMMAND ----------
 
@@ -20,25 +20,22 @@ sys.path.append(str(project_root / "src"))
 
 # MAGIC %md
 # MAGIC ## Set up storage
-# MAGIC Creates a Unity Catalog volume and copies the sample files to it.
+# MAGIC Creates a schema for the tables and a volume for the source files.
 
 # COMMAND ----------
 
 dbutils.widgets.text("catalog", "workspace", "Catalog")
-dbutils.widgets.text("schema", "default", "Schema")
+dbutils.widgets.text("schema", "lakehouse_dev", "Schema")
 
-from lakehouse.config import LakehousePaths
+schema = f"{dbutils.widgets.get('catalog')}.{dbutils.widgets.get('schema')}"
+spark.sql(f"CREATE SCHEMA IF NOT EXISTS {schema}")
+spark.sql(f"CREATE VOLUME IF NOT EXISTS {schema}.source_files")
 
-catalog = dbutils.widgets.get("catalog")
-schema = dbutils.widgets.get("schema")
-spark.sql(f"CREATE VOLUME IF NOT EXISTS `{catalog}`.`{schema}`.lakehouse_demo")
-
-volume = f"/Volumes/{catalog}/{schema}/lakehouse_demo"
-paths = LakehousePaths(raw=f"{volume}/raw", lakehouse=f"{volume}/lakehouse")
-
-Path(paths.raw).mkdir(parents=True, exist_ok=True)
-for source in (project_root / "data" / "raw").glob("*.csv"):
-    shutil.copyfile(source, f"{paths.raw}/{source.name}")
+raw = f"/Volumes/{schema.replace('.', '/')}/source_files"
+for source in (project_root / "data" / "raw").rglob("*.csv"):
+    target = Path(raw) / source.relative_to(project_root / "data" / "raw")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, target)
 
 # COMMAND ----------
 
@@ -47,41 +44,40 @@ for source in (project_root / "data" / "raw").glob("*.csv"):
 
 # COMMAND ----------
 
-from lakehouse.pipeline import print_summary, run_pipeline
+from lakehouse.pipeline import run
+from lakehouse.storage import Lakehouse
 
-bronze_counts, silver_results, gold_counts = run_pipeline(spark, paths, file_format="delta")
-print_summary(silver_results, gold_counts)
-
-# COMMAND ----------
-
-# MAGIC %md
-# MAGIC ## Create views for the queries in `sql/gold_kpi_queries.sql`
-
-# COMMAND ----------
-
-for table in gold_counts:
-    spark.read.format("delta").load(f"{paths.gold}/{table}").createOrReplaceTempView(f"gold_{table}")
-
-# COMMAND ----------
-
-# MAGIC %sql
-# MAGIC SELECT month, orders, revenue, mom_growth_pct FROM gold_monthly_revenue ORDER BY month
-
-# COMMAND ----------
-
-# MAGIC %sql
-# MAGIC SELECT channel, orders, revenue, avg_order_value FROM gold_channel_performance ORDER BY revenue DESC
+lake = Lakehouse(spark, raw=raw, schema=schema, file_format="delta")
+run(lake, incremental=True)
 
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Rejected orders and why
+# MAGIC ## Results
+# MAGIC More queries are in `sql/gold_kpi_queries.sql`.
 
 # COMMAND ----------
 
 display(
-    spark.read.format("delta")
-    .load(f"{paths.quarantine}/orders")
-    .groupBy("_reject_reason")
+    lake.read("gold", "monthly_revenue")
+    .select("month", "orders", "revenue", "mom_growth_pct")
+    .orderBy("month")
+)
+
+# COMMAND ----------
+
+display(lake.read("gold", "channel_performance").orderBy("revenue", ascending=False))
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ## Rejected orders per batch
+
+# COMMAND ----------
+
+display(
+    lake.read("quarantine", "orders")
+    .groupBy("_batch_id", "_reject_reason")
     .count()
+    .orderBy("_batch_id", "_reject_reason")
 )

@@ -1,12 +1,14 @@
+import os
+import shutil
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql import DataFrame
 
-from lakehouse.config import LakehousePaths
-from lakehouse.pipeline import run_pipeline
+from lakehouse.pipeline import create_spark_session, run_full
+from lakehouse.storage import Lakehouse
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -19,16 +21,21 @@ SALES_FACT_SCHEMA = """
 """
 
 
+# Delta Lake needs files from Maven, so the delta tests are opt-in. CI always runs them.
+WITH_DELTA = os.environ.get("LAKEHOUSE_TEST_DELTA") == "1"
+
+
+def pytest_collection_modifyitems(items):
+    for item in items:
+        if "delta" in item.keywords and not WITH_DELTA:
+            item.add_marker(pytest.mark.skip(reason="set LAKEHOUSE_TEST_DELTA=1 to run"))
+
+
 @pytest.fixture(scope="session")
-def spark():
-    session = (
-        SparkSession.builder.appName("lakehouse-tests")
-        .master("local[2]")
-        .config("spark.sql.shuffle.partitions", "2")
-        .config("spark.sql.session.timeZone", "UTC")
-        .config("spark.ui.enabled", "false")
-        .getOrCreate()
-    )
+def spark(tmp_path_factory):
+    os.chdir(tmp_path_factory.mktemp("spark"))  # keeps the local metastore out of the repository
+    session = create_spark_session("delta" if WITH_DELTA else "parquet")
+    session.conf.set("spark.sql.shuffle.partitions", "2")
     yield session
     session.stop()
 
@@ -87,10 +94,15 @@ def sales_fact(spark):
 
 
 @pytest.fixture(scope="session")
-def pipeline_run(spark, tmp_path_factory):
-    """Run the full pipeline once on the sample data and share the result."""
-    paths = LakehousePaths(
-        raw=str(PROJECT_ROOT / "data" / "raw"),
-        lakehouse=str(tmp_path_factory.mktemp("lakehouse")),
-    )
-    return paths, run_pipeline(spark, paths)
+def raw_folder(tmp_path_factory):
+    """A copy of the sample data that tests can read but should not change."""
+    folder = tmp_path_factory.mktemp("raw")
+    shutil.copytree(PROJECT_ROOT / "data" / "raw", folder, dirs_exist_ok=True)
+    return folder
+
+
+@pytest.fixture(scope="session")
+def full_load(spark, raw_folder, tmp_path_factory):
+    """Run the full load once on the sample data and share the result."""
+    lake = Lakehouse(spark, raw=str(raw_folder), path=str(tmp_path_factory.mktemp("lakehouse")))
+    return lake, run_full(lake)

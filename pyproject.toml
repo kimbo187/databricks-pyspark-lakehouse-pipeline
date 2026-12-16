@@ -22,6 +22,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["delta: needs Delta Lake"]
 
 [tool.ruff]
 line-length = 100
