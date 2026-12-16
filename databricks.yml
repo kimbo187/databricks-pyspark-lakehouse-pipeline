@@ -1,0 +1,41 @@
+# Describes what is deployed to Databricks. See docs/databricks_run_guide.md.
+bundle:
+  name: lakehouse-pipeline
+
+variables:
+  catalog:
+    description: Unity Catalog catalog for the tables
+    default: workspace
+  schema:
+    description: Schema for the tables, created by the job if it does not exist
+
+resources:
+  jobs:
+    lakehouse_pipeline:
+      name: lakehouse-pipeline
+      description: Loads new batches and rebuilds the reporting tables
+      max_concurrent_runs: 1
+      schedule:
+        quartz_cron_expression: "0 17 5 * * ?"
+        timezone_id: Europe/Stockholm
+      tasks:
+        - task_key: load
+          notebook_task:
+            notebook_path: notebooks/databricks_lakehouse_pipeline.py
+            base_parameters:
+              catalog: ${var.catalog}
+              schema: ${var.schema}
+
+targets:
+  dev:
+    default: true
+    mode: development
+    variables:
+      schema: lakehouse_dev
+
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      schema: lakehouse

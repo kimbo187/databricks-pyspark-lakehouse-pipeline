@@ -9,10 +9,13 @@ import logging
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
-from lakehouse.io import write_table
 from lakehouse.quality import assert_columns_match, assert_not_empty
+from lakehouse.storage import Lakehouse, with_batch_id
 
 logger = logging.getLogger(__name__)
+
+# Sorts before every dated batch, such as "2026-06-01".
+FULL_LOAD = "0000-00-00"
 
 SOURCE_COLUMNS = {
     "customers": ["customer_id", "customer_name", "email", "city", "country", "signup_date"],
@@ -43,18 +46,20 @@ def add_audit_columns(df: DataFrame, source_path: str) -> DataFrame:
     )
 
 
-def run_bronze(
-    spark: SparkSession, raw_path: str, bronze_path: str, file_format: str
-) -> dict[str, int]:
+def load_source(lake: Lakehouse, table: str, folder: str, batch_id: str) -> DataFrame:
+    """Read one source file, check its columns and add audit columns."""
+    source = f"{folder}/{table}.csv"
+    raw = read_raw_csv(lake.spark, source)
+    assert_columns_match(raw, SOURCE_COLUMNS[table], f"raw.{table}")
+    assert_not_empty(raw, f"raw.{table}")
+    return with_batch_id(add_audit_columns(raw, source), batch_id)
+
+
+def run_bronze(lake: Lakehouse) -> dict[str, int]:
     """Load all source files into Bronze and return the row count per table."""
     counts = {}
-    for table, columns in SOURCE_COLUMNS.items():
-        source = f"{raw_path}/{table}.csv"
-        raw = read_raw_csv(spark, source)
-        assert_columns_match(raw, columns, f"raw.{table}")
-        assert_not_empty(raw, f"raw.{table}")
-
-        write_table(add_audit_columns(raw, source), f"{bronze_path}/{table}", file_format)
-        counts[table] = raw.count()
+    for table in SOURCE_COLUMNS:
+        lake.replace(load_source(lake, table, lake.raw, FULL_LOAD), "bronze", table)
+        counts[table] = lake.read("bronze", table).count()
         logger.info("bronze.%s: %d rows", table, counts[table])
     return counts

@@ -12,7 +12,7 @@ dependencies = ["pyspark>=3.5,<4.0"]
 
 [project.optional-dependencies]
 delta = ["delta-spark>=3.2,<4.0"]
-dev = ["pytest>=8.0", "pytest-cov>=5.0", "pyyaml>=6.0", "ruff>=0.6"]
+dev = ["pytest>=8.0", "pytest-cov>=5.0", "pytest-timeout>=2.3", "pyyaml>=6.0", "ruff>=0.6"]
 
 [project.scripts]
 lakehouse = "lakehouse.pipeline:main"
@@ -22,6 +22,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["delta: needs Delta Lake"]
 
 [tool.ruff]
 line-length = 100

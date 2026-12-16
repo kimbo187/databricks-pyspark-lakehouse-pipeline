@@ -1,0 +1,6 @@
+customer_id,customer_name,email,city,country,signup_date
+506,Elis Lind,elis506@example.com,Oslo,Norway,2026-07-05
+507,Alva Lind,alva507@example.com,Stockholm,Sweden,2026-07-04
+508,Elis Lind,elis508@example.com,Copenhagen,Denmark,2026-07-09
+509,Maja Ek,maja509@example.com,Copenhagen,Denmark,2026-07-03
+510,Maja Lind,maja510@example.com,Stockholm,Sweden,2026-07-01

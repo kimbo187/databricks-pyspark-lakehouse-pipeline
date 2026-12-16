@@ -1,4 +1,4 @@
-name: CI
+name: CI/CD
 
 on:
   push:
@@ -28,9 +28,35 @@ jobs:
         run: |
           ruff check .
           ruff format --check .
-      - name: Test
-        run: pytest --cov=lakehouse --cov-report=term-missing
+      - name: Test, including Delta Lake
+        run: pytest -v --durations=10 --timeout=300 --cov=lakehouse --cov-report=term-missing
+        env:
+          LAKEHOUSE_TEST_DELTA: "1"
       - name: Run the pipeline with Parquet
-        run: lakehouse --format parquet
-      - name: Run the pipeline with Delta Lake
-        run: lakehouse --format delta --lakehouse-path "$RUNNER_TEMP/delta"
+        run: lakehouse
+      - name: Run the incremental pipeline with Delta Lake, twice
+        run: |
+          lakehouse --format delta --incremental --lakehouse-path "$RUNNER_TEMP/delta"
+          lakehouse --format delta --incremental --lakehouse-path "$RUNNER_TEMP/delta"
+
+  deploy:
+    needs: test
+    # Runs on main only, and only when the repository is connected to a workspace.
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.DATABRICKS_HOST != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    concurrency: production
+    env:
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+      DATABRICKS_BUNDLE_TARGET: prod
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+      - name: Validate
+        run: databricks bundle validate
+      - name: Deploy
+        run: databricks bundle deploy
+      - name: Run the job
+        run: databricks bundle run lakehouse_pipeline

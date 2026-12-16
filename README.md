@@ -1,17 +1,17 @@
 # Databricks PySpark Lakehouse Pipeline
 
-[![CI](https://github.com/kimbo187/databricks-pyspark-lakehouse-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/kimbo187/databricks-pyspark-lakehouse-pipeline/actions/workflows/ci.yml)
+[![CI/CD](https://github.com/kimbo187/databricks-pyspark-lakehouse-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/kimbo187/databricks-pyspark-lakehouse-pipeline/actions/workflows/ci.yml)
 
 A data pipeline in PySpark that turns raw e-commerce files into reliable tables for reporting. It follows the medallion architecture (Bronze, Silver, Gold), accounts for every source row and stops when the data does not add up.
 
-It runs locally with Parquet or Delta Lake, and a notebook is included for Databricks. All data is synthetic.
+It runs locally and on Databricks, where GitHub Actions tests and deploys it as a scheduled job. All data is synthetic.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    CSV[4 CSV files] --> B[Bronze<br/>raw text and audit columns]
-    B --> S[Silver<br/>typed, unique, validated]
+    CSV[CSV files<br/>full load and daily batches] --> B[Bronze<br/>raw text and audit columns]
+    B -- MERGE --> S[Silver<br/>typed, unique, validated]
     B --> Q[Quarantine<br/>rejected rows with a reason]
     S --> G[Gold<br/>7 reporting tables]
     G --> K[SQL KPIs]
@@ -24,9 +24,11 @@ flowchart LR
 - **Checks references.** Every order has a customer, and every order line has an order and a product.
 - **Detects schema changes.** A missing, renamed or extra column in a source file stops the run.
 - **Reconciles the results.** All revenue tables in Gold must add up to the same total.
-- **Can be re-run safely.** The same input always gives the same result.
+- **Loads only what is new.** New batches are merged into Silver with Delta `MERGE`.
+- **Can be re-run safely.** A failed batch can be loaded again without duplicates, and an old batch never overwrites newer data.
+- **Deploys itself.** A merge to `main` is tested, deployed to Databricks and run.
 
-## Result on the sample data
+## Result of the full load
 
 | Table | Source rows | Valid | Rejected | Duplicates |
 | --- | ---: | ---: | ---: | ---: |
@@ -60,9 +62,16 @@ lakehouse        # run the pipeline
 pytest           # run the tests
 ```
 
-The tables are written to `data/lakehouse`. For Delta Lake, install `".[delta]"` and run `lakehouse --format delta --lakehouse-path data/delta`.
+The tables are written to `data/lakehouse`. To load new batches with Delta Lake:
 
-To run on Databricks, see the [run guide](docs/databricks_run_guide.md).
+```bash
+pip install -e ".[dev,delta]"
+lakehouse --format delta --incremental --lakehouse-path data/delta
+```
+
+The first run loads everything. Later runs only load new folders in `data/raw/incremental`.
+
+To run on Databricks or set up the deployment, see the [run guide](docs/databricks_run_guide.md).
 
 ## Gold tables
 
@@ -80,7 +89,7 @@ Columns and types are listed in the [data catalog](docs/data_catalog.yaml), and 
 
 ## Tests
 
-The test suite covers the quality rules, the Silver and Gold logic and a full run on the sample data. It also runs every SQL query. GitHub Actions runs linting, the tests and the full pipeline with both Parquet and Delta Lake on every change.
+The test suite covers the quality rules, the Silver and Gold logic, full runs and incremental loads, including a batch that fails halfway. It also runs every SQL query. GitHub Actions runs linting, the tests and the pipeline with both Parquet and Delta Lake on every change. The Delta tests are skipped locally unless you set `LAKEHOUSE_TEST_DELTA=1`.
 
 ## Project structure
 
@@ -89,12 +98,15 @@ src/lakehouse/
   bronze.py      load the source files
   silver.py      clean, validate and quarantine
   gold.py        build the reporting tables
+  incremental.py merge new batches
+  storage.py     read and write files or catalog tables
   quality.py     reusable data quality checks
   pipeline.py    run all layers from the command line
 tests/           unit tests and end-to-end tests
 notebooks/       Databricks notebook
 sql/             KPI queries
 docs/            architecture, data catalog and run guide
+databricks.yml   the job, its schedule and the dev and prod targets
 ```
 
 The design choices and limitations are described in [docs/architecture.md](docs/architecture.md).
