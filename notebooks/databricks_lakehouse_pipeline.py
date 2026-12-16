@@ -3,30 +3,42 @@
 # MAGIC # Lakehouse pipeline: Bronze, Silver, Gold
 # MAGIC
 # MAGIC This notebook runs the same tested code as the local pipeline, in `src/lakehouse`.
-# MAGIC Open it from a Databricks Git folder so that the package is available.
-# MAGIC The data is synthetic.
+# MAGIC Open it from a Databricks Git folder and choose **Run all**. The data is synthetic.
 
 # COMMAND ----------
 
+import shutil
 import sys
 from pathlib import Path
 
-sys.path.append(str(Path.cwd().parent / "src"))
+project_root = Path.cwd().parent
+if not (project_root / "src" / "lakehouse").exists():
+    raise FileNotFoundError("Open this notebook from a Databricks Git folder of the repository.")
+sys.path.append(str(project_root / "src"))
 
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Configuration
-# MAGIC Create a Unity Catalog volume and upload the files in `data/raw` to its `raw` folder.
+# MAGIC ## Set up storage
+# MAGIC Creates a Unity Catalog volume and copies the sample files to it.
 
 # COMMAND ----------
 
-dbutils.widgets.text("base_path", "/Volumes/main/default/lakehouse_demo", "Base path")
+dbutils.widgets.text("catalog", "workspace", "Catalog")
+dbutils.widgets.text("schema", "default", "Schema")
 
 from lakehouse.config import LakehousePaths
 
-base_path = dbutils.widgets.get("base_path").rstrip("/")
-paths = LakehousePaths(raw=f"{base_path}/raw", lakehouse=f"{base_path}/lakehouse")
+catalog = dbutils.widgets.get("catalog")
+schema = dbutils.widgets.get("schema")
+spark.sql(f"CREATE VOLUME IF NOT EXISTS `{catalog}`.`{schema}`.lakehouse_demo")
+
+volume = f"/Volumes/{catalog}/{schema}/lakehouse_demo"
+paths = LakehousePaths(raw=f"{volume}/raw", lakehouse=f"{volume}/lakehouse")
+
+Path(paths.raw).mkdir(parents=True, exist_ok=True)
+for source in (project_root / "data" / "raw").glob("*.csv"):
+    shutil.copyfile(source, f"{paths.raw}/{source.name}")
 
 # COMMAND ----------
 

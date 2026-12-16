@@ -1,10 +1,12 @@
 # Run on Databricks
 
-1. In Databricks, create a Git folder from `https://github.com/kimbo187/databricks-pyspark-lakehouse-pipeline`.
-2. Create a Unity Catalog volume, for example `main.default.lakehouse_demo`.
-3. Create a folder called `raw` in the volume and upload the four CSV files from `data/raw`.
-4. Open `notebooks/databricks_lakehouse_pipeline.py` and attach it to a cluster with Databricks Runtime 15.4 LTS. Do not use serverless compute, because the pipeline caches DataFrames, which serverless does not support.
-5. Set the `base_path` widget to your volume, for example `/Volumes/main/default/lakehouse_demo`.
-6. Run all cells.
+The pipeline runs on serverless compute, so it works in the free [Databricks Free Edition](https://www.databricks.com/learn/free-edition).
 
-The notebook imports the code in `src/lakehouse`, so Databricks and the local pipeline use the same logic. The tables are written as Delta files in the volume, and the notebook creates temporary views for the queries in `sql/gold_kpi_queries.sql`.
+1. In Databricks, choose **Workspace**, then **Create** and **Git folder**.
+2. Paste `https://github.com/kimbo187/databricks-pyspark-lakehouse-pipeline` and create the folder.
+3. Open `notebooks/databricks_lakehouse_pipeline` in the folder.
+4. Choose **Run all**.
+
+The notebook creates a Unity Catalog volume called `lakehouse_demo`, copies the sample files to it and runs all layers. The tables are written as Delta files in the volume. The notebook also creates temporary views for the queries in `sql/gold_kpi_queries.sql`.
+
+By default, the volume is created in the catalog `workspace` and the schema `default`. Change the widgets at the top of the notebook to use another location.

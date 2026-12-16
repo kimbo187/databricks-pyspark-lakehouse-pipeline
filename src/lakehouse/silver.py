@@ -150,8 +150,6 @@ def run_silver(
     def publish(table: str, split: tuple[DataFrame, DataFrame], required: list[str]) -> DataFrame:
         key = required[0]
         valid, rejected = split
-        valid.cache()
-        rejected.cache()
 
         assert_not_empty(valid, f"silver.{table}")
         assert_no_nulls(valid, required, f"silver.{table}")
@@ -178,8 +176,6 @@ def run_silver(
 
         write_table(valid, f"{silver_path}/{table}", file_format)
         write_table(rejected, f"{quarantine_path}/{table}", file_format)
-        valid.unpersist()
-        rejected.unpersist()
 
         results[table] = result
         logger.info("silver.%s: %s", table, result)

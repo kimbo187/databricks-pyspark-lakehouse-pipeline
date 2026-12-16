@@ -218,7 +218,7 @@ def run_gold(
         table: read_table(spark, f"{silver_path}/{table}", file_format)
         for table in ("orders", "order_items", "products", "customers")
     }
-    sales_fact = build_sales_fact(**silver).cache()
+    sales_fact = build_sales_fact(**silver)
 
     tables = {"sales_fact": sales_fact, "returns_analysis": build_returns_analysis(sales_fact)}
     tables |= {name: build(sales_fact) for name, build in AGGREGATES.items()}
@@ -234,5 +234,4 @@ def run_gold(
         counts[name] = df.count()
         logger.info("gold.%s: %d rows", name, counts[name])
 
-    sales_fact.unpersist()
     return counts
