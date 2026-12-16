@@ -30,6 +30,8 @@ def create_spark_session(file_format: str = "parquet") -> SparkSession:
     if file_format == "delta":
         from delta import configure_spark_with_delta_pip
 
+        # The default is 50 partitions per table log, which is slow for small local tables.
+        builder = builder.config("spark.databricks.delta.snapshotPartitions", "2")
         builder = builder.config(
             "spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension"
         ).config(

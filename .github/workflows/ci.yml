@@ -29,7 +29,7 @@ jobs:
           ruff check .
           ruff format --check .
       - name: Test, including Delta Lake
-        run: pytest --cov=lakehouse --cov-report=term-missing
+        run: pytest -v --durations=10 --timeout=300 --cov=lakehouse --cov-report=term-missing
         env:
           LAKEHOUSE_TEST_DELTA: "1"
       - name: Run the pipeline with Parquet
