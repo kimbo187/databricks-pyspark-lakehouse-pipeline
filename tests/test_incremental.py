@@ -35,7 +35,7 @@ def test_incremental_needs_delta(spark, tmp_path):
 
 @pytest.fixture
 def lake(request, spark, tmp_path):
-    """A small lakehouse with one shipped order, stored as files unless a test asks for a catalog."""
+    """A small lakehouse with one shipped order, stored as files or in a catalog."""
     raw = tmp_path / "raw"
     raw.mkdir()
     rows = {
