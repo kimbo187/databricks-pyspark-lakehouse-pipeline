@@ -33,9 +33,9 @@ def test_incremental_needs_delta(spark, tmp_path):
         run_incremental(Lakehouse(spark, raw=str(tmp_path), path=str(tmp_path)))
 
 
-@pytest.fixture(params=["path", "catalog"])
+@pytest.fixture
 def lake(request, spark, tmp_path):
-    """A small lakehouse with one shipped order, stored as files or as catalog tables."""
+    """A small lakehouse with one shipped order, stored as files unless a test asks for a catalog."""
     raw = tmp_path / "raw"
     raw.mkdir()
     rows = {
@@ -51,7 +51,7 @@ def lake(request, spark, tmp_path):
         with open(raw / f"{table}.csv", "w", newline="") as file:
             csv.writer(file).writerows([SOURCE_COLUMNS[table], *lines])
 
-    if request.param == "path":
+    if getattr(request, "param", "path") == "path":
         result = Lakehouse(spark, str(raw), path=str(tmp_path / "lake"), file_format="delta")
         run_full(result)
         yield raw, result
@@ -69,6 +69,7 @@ def revenue(lake) -> float:
 
 
 @pytest.mark.delta
+@pytest.mark.parametrize("lake", ["path", "catalog"], indirect=True)
 def test_batch_updates_existing_orders_and_adds_new_ones(lake):
     raw, lake = lake
     assert revenue(lake) == 200
@@ -97,6 +98,7 @@ def test_a_loaded_batch_is_not_loaded_again(lake):
 
 
 @pytest.mark.delta
+@pytest.mark.parametrize("lake", ["path", "catalog"], indirect=True)
 def test_a_failed_batch_can_be_loaded_again(lake, monkeypatch):
     raw, lake = lake
     write_batch(

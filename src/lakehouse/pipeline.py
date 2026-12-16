@@ -25,6 +25,8 @@ def create_spark_session(file_format: str = "parquet") -> SparkSession:
         .master("local[*]")
         .config("spark.sql.shuffle.partitions", "8")
         .config("spark.sql.session.timeZone", "UTC")
+        .config("spark.driver.memory", "4g")
+        .config("spark.ui.enabled", "false")
         .config("spark.ui.showConsoleProgress", "false")
     )
     if file_format == "delta":
